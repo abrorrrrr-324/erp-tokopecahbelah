@@ -22,12 +22,17 @@ class UserSeeder extends Seeder
             [
                 'name' => 'customer',
                 'email' => 'customer@gmail.com',
-                'role' => 'customer',
+                'role' => 'customer_member',
             ],
             [
                 'name' => 'kepalagudang',
                 'email' => 'kepalagudang@gmail.com',
                 'role' => 'kepala_gudang',
+            ],
+            [
+                'name' => 'kasir',
+                'email' => 'kasir@gmail.com',
+                'role' => 'kasir',
             ],
             [
                 'name' => 'admin',
@@ -42,7 +47,7 @@ class UserSeeder extends Seeder
         ];
 
         foreach ($users as $user) {
-            User::updateOrCreate(
+            $account = User::updateOrCreate(
                 ['email' => $user['email']],
                 [
                     'name' => $user['name'],
@@ -50,8 +55,15 @@ class UserSeeder extends Seeder
                     'password' => Hash::make('123456'),
                 ]
             );
+
+            if ($user['role'] === 'customer_member') {
+                $account->customerProfile()->updateOrCreate(
+                    [],
+                    ['nama' => $account->name, 'status' => 'aktif'],
+                );
+            }
         }
 
-        $this->command->info('Seeder berhasil: 5 akun pengguna siap digunakan.');
+        $this->command->info('Seeder berhasil: 6 akun pengguna siap digunakan.');
     }
 }

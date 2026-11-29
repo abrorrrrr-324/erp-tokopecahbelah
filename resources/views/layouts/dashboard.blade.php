@@ -1,10 +1,10 @@
 @php
     $user = auth()->user();
-    $roleKey = strtolower(trim((string) ($user?->role ?? 'customer')));
+    $roleKey = strtolower(trim((string) ($user?->role ?? 'customer_member')));
 
     $roleKey = match ($roleKey) {
         'gudang', 'kepala_gudang', 'kepala gudang' => 'kepala_gudang',
-        'costumer' => 'customer',
+        'customer', 'costumer' => 'customer_member',
         'suplier' => 'supplier',
         default => $roleKey,
     };
@@ -32,12 +32,19 @@
             ['label' => 'Penerimaan Barang', 'icon' => '📥', 'route' => 'gudang.penerimaan'],
             ['label' => 'Laporan Stok', 'icon' => '📈', 'route' => 'gudang.laporan-stok'],
         ],
+        'kasir' => [
+            ['label' => 'Dashboard', 'icon' => '🏠', 'route' => 'kasir.dashboard'],
+            ['label' => 'Transaksi Penjualan', 'icon' => '🧾', 'route' => 'kasir.pos'],
+            ['label' => 'Riwayat Transaksi', 'icon' => '🕘', 'route' => 'kasir.transaksi'],
+            ['label' => 'Laporan Penjualan', 'icon' => '📈', 'route' => 'kasir.laporan'],
+            ['label' => 'Status Stok', 'icon' => '📦', 'route' => 'kasir.stok'],
+        ],
         'supplier' => [
             ['label' => 'Dashboard', 'icon' => '🏠', 'route' => 'supplier.dashboard'],
             ['label' => 'Pesanan Pembelian', 'icon' => '🧾', 'route' => 'supplier.pesanan'],
             ['label' => 'Katalog Saya', 'icon' => '📦', 'route' => 'supplier.katalog'],
         ],
-        'customer' => [
+        'customer_member' => [
             ['label' => 'Dashboard', 'icon' => '🏠', 'route' => 'customer.dashboard'],
             ['label' => 'Katalog', 'icon' => '🛍️', 'route' => 'customer.katalog'],
             ['label' => 'Pesanan', 'icon' => '🧾', 'route' => null],
@@ -70,6 +77,17 @@
             'button_class' => 'bg-amber-500 text-stone-900 hover:bg-amber-400',
             'section_label_class' => 'text-amber-600',
         ],
+        'kasir' => [
+            'label' => 'Kasir',
+            'sidebar_class' => 'bg-stone-900 text-stone-200',
+            'brand_badge_class' => 'bg-amber-400 text-stone-900',
+            'nav_active_class' => 'bg-amber-500 text-stone-900',
+            'nav_inactive_class' => 'text-stone-300 hover:bg-stone-800 hover:text-white',
+            'profile_class' => 'bg-stone-800',
+            'profile_label_class' => 'text-stone-400',
+            'button_class' => 'bg-amber-500 text-stone-900 hover:bg-amber-400',
+            'section_label_class' => 'text-amber-600',
+        ],
         'supplier' => [
             'label' => 'Supplier',
             'sidebar_class' => 'bg-stone-900 text-stone-200',
@@ -81,8 +99,8 @@
             'button_class' => 'bg-amber-500 text-stone-900 hover:bg-amber-400',
             'section_label_class' => 'text-amber-600',
         ],
-        'customer' => [
-            'label' => 'Customer',
+        'customer_member' => [
+            'label' => 'Customer Member',
             'sidebar_class' => 'bg-stone-900 text-stone-200',
             'brand_badge_class' => 'bg-amber-400 text-stone-900',
             'nav_active_class' => 'bg-amber-500 text-stone-900',
@@ -94,8 +112,8 @@
         ],
     ];
 
-    $menu = $menuByRole[$roleKey] ?? $menuByRole['customer'];
-    $config = $roleConfig[$roleKey] ?? $roleConfig['customer'];
+    $menu = $menuByRole[$roleKey] ?? $menuByRole['customer_member'];
+    $config = $roleConfig[$roleKey] ?? $roleConfig['customer_member'];
 
     $menu = array_map(function ($item) {
         $item['active'] = !empty($item['route']) && request()->routeIs($item['route']);

@@ -94,8 +94,9 @@ class AuthController extends Controller
         return match ($this->normalizeRole($user->role)) {
             'admin' => redirect()->route('admin.dashboard'),
             'kepala_gudang' => redirect()->route('gudang.dashboard'),
+            'kasir' => redirect()->route('kasir.dashboard'),
             'supplier' => redirect()->route('supplier.dashboard'),
-            'customer' => redirect()->route('customer.dashboard'),
+            'customer_member' => redirect()->route('customer.dashboard'),
             default => redirect()->route('login')->withErrors([
                 'email' => 'Role pengguna tidak valid.',
             ]),
@@ -108,8 +109,9 @@ class AuthController extends Controller
         return match (strtolower(trim((string) $role))) {
             'admin' => 'admin',
             'gudang', 'kepala_gudang', 'kepala gudang' => 'kepala_gudang',
+            'kasir' => 'kasir',
             'supplier', 'suplier' => 'supplier',
-            'customer', 'costumer' => 'customer',
+            'customer', 'costumer', 'customer_member' => 'customer_member',
             default => null,
         };
     }

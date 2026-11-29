@@ -31,8 +31,9 @@ class RoleMiddleware
         return match (strtolower(trim((string) $role))) {
             'admin' => 'admin',
             'gudang', 'kepala_gudang', 'kepala gudang' => 'kepala_gudang',
+            'kasir' => 'kasir',
             'supplier', 'suplier' => 'supplier',
-            'customer', 'costumer' => 'customer',
+            'customer', 'costumer', 'customer_member' => 'customer_member',
             default => null,
         };
     }

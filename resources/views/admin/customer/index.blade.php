@@ -1,22 +1,22 @@
 @extends('layouts.dashboard')
 
-@section('title', 'Customer')
+@section('title', 'Customer Member')
 @section('page_kicker', 'Admin')
-@section('page_title', 'Data Customer')
+@section('page_title', 'Customer Member')
 
 @section('content')
     <div class="space-y-6">
         <div class="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
             <div class="rounded-3xl border border-stone-200 bg-white p-5 shadow-sm">
-                <p class="text-sm text-stone-500">Total Customer</p>
+                <p class="text-sm text-stone-500">Total Customer Member</p>
                 <p class="mt-3 text-3xl font-black text-stone-900">{{ $stats['total'] }}</p>
             </div>
             <div class="rounded-3xl border border-stone-200 bg-white p-5 shadow-sm">
-                <p class="text-sm text-stone-500">Customer Aktif</p>
+                <p class="text-sm text-stone-500">Member Aktif</p>
                 <p class="mt-3 text-3xl font-black text-stone-900">{{ $stats['active'] }}</p>
             </div>
             <div class="rounded-3xl border border-stone-200 bg-white p-5 shadow-sm">
-                <p class="text-sm text-stone-500">Customer Baru</p>
+                <p class="text-sm text-stone-500">Member Baru</p>
                 <p class="mt-3 text-3xl font-black text-stone-900">{{ $stats['newThisMonth'] }}</p>
             </div>
             <div class="rounded-3xl border border-stone-200 bg-white p-5 shadow-sm">
@@ -27,9 +27,9 @@
 
         <div class="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm">
             <div class="mb-5 flex items-center justify-between">
-                <h3 class="text-xl font-bold text-stone-900">Daftar Customer</h3>
+                <h3 class="text-xl font-bold text-stone-900">Daftar Customer Member</h3>
                 <a href="{{ route('admin.customer.create') }}" class="rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-semibold text-stone-900 hover:bg-amber-400">
-                    + Tambah Customer
+                    + Tambah Customer Member
                 </a>
             </div>
 
@@ -63,7 +63,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="4" class="py-6 text-center text-sm text-stone-500">Belum ada customer yang terdaftar.</td>
+                                <td colspan="4" class="py-6 text-center text-sm text-stone-500">Belum ada customer member yang terdaftar.</td>
                             </tr>
                         @endforelse
                     </tbody>

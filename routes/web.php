@@ -4,15 +4,16 @@
 use App\Http\Controllers\AdminCatalogController;
 use App\Http\Controllers\AdminUserController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CashierSalesController;
+use App\Http\Controllers\LaporanStokController;
+use App\Http\Controllers\LogAuditKerusakanController;
+use App\Http\Controllers\PenerimaanBarangController;
 use App\Http\Controllers\PurchaseOrderController;
 use App\Http\Controllers\SupplierCatalogController;
-use App\Http\Controllers\PenerimaanBarangController;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
-use App\Http\Controllers\LogAuditKerusakanController;
-use App\Http\Controllers\LaporanStokController;
 
 Route::get('/', function () {
     if (auth()->check()) {
@@ -56,7 +57,9 @@ Route::middleware(['auth', 'role:admin'])->group(function () {
             ? (int) Product::query()->from($productTable)->sum($stockColumn)
             : 0;
 
-        $customerCount = User::query()->where('role', 'customer')->count();
+        $customerCount = User::query()
+            ->whereIn('role', ['customer_member', 'customer', 'costumer'])
+            ->count();
         $supplierCount = User::query()->where('role', 'supplier')->count();
 
         return view('admin.dashboard', compact(
@@ -143,8 +146,8 @@ Route::middleware(['auth', 'role:kepala_gudang'])->group(function () {
 
     // LAPORAN STOK MASUK & KELUAR
     Route::get('/gudang/laporan-stok', [LaporanStokController::class, 'index'])
-    ->name('gudang.laporan-stok');
-    
+        ->name('gudang.laporan-stok');
+
     // PENERIMAAN BARANG
     Route::get('/gudang/penerimaan', [PenerimaanBarangController::class, 'index'])
         ->name('gudang.penerimaan');
@@ -154,6 +157,22 @@ Route::middleware(['auth', 'role:kepala_gudang'])->group(function () {
 
     Route::post('/gudang/penerimaan/{purchaseOrder}/verifikasi', [PenerimaanBarangController::class, 'verifikasi'])
         ->name('gudang.penerimaan.verifikasi');
+});
+
+// ===============================
+// KASIR
+// ===============================
+
+Route::middleware(['auth', 'role:kasir'])->prefix('kasir')->name('kasir.')->group(function () {
+    Route::get('/dashboard', [CashierSalesController::class, 'dashboard'])->name('dashboard');
+    Route::get('/pos', [CashierSalesController::class, 'index'])->name('pos');
+    Route::get('/pos/create', [CashierSalesController::class, 'create'])->name('pos.create');
+    Route::post('/pos', [CashierSalesController::class, 'store'])->name('pos.store');
+    Route::get('/transaksi/{salesTransaction}', [CashierSalesController::class, 'show'])->name('transaksi.show');
+    Route::get('/riwayat-transaksi', [CashierSalesController::class, 'history'])->name('transaksi');
+    Route::get('/struk', [CashierSalesController::class, 'receipts'])->name('struk');
+    Route::get('/laporan-penjualan', [CashierSalesController::class, 'report'])->name('laporan');
+    Route::get('/stok', [CashierSalesController::class, 'stock'])->name('stok');
 });
 
 // ===============================
@@ -184,7 +203,7 @@ Route::middleware(['auth', 'role:supplier'])->group(function () {
 // CUSTOMER
 // ===============================
 
-Route::middleware(['auth', 'role:customer'])->group(function () {
+Route::middleware(['auth', 'role:customer_member'])->group(function () {
 
     Route::get('/customer/dashboard', function () {
         return view('customer.dashboard');

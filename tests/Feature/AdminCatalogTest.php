@@ -93,7 +93,7 @@ class AdminCatalogTest extends TestCase
         $customer = User::factory()->create([
             'name' => 'Customer',
             'email' => 'customer@toko.test',
-            'role' => 'customer',
+            'role' => 'customer_member',
         ]);
 
         $this->actingAs($gudang)
@@ -192,11 +192,16 @@ class AdminCatalogTest extends TestCase
         $this->assertDatabaseHas('users', [
             'name' => 'Budi Customer',
             'email' => 'budi@customer.test',
-            'role' => 'customer',
+            'role' => 'customer_member',
         ]);
 
         $customer = User::query()->where('email', 'budi@customer.test')->firstOrFail();
         $this->assertTrue(Hash::check('password123', $customer->password));
+        $this->assertDatabaseHas('pelanggan', [
+            'user_id' => $customer->id,
+            'nama' => 'Budi Customer',
+            'status' => 'aktif',
+        ]);
 
         $this->actingAs($admin)
             ->post(route('admin.supplier.store'), [
@@ -224,7 +229,7 @@ class AdminCatalogTest extends TestCase
         $customer = User::factory()->create([
             'name' => 'Customer Lama',
             'email' => 'lama@customer.test',
-            'role' => 'customer',
+            'role' => 'customer_member',
         ]);
 
         $supplier = User::factory()->create([

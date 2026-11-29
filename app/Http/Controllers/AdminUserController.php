@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,8 +19,8 @@ class AdminUserController extends Controller
     public function customerIndex(): View
     {
         return view('admin.customer.index', [
-            'customers' => $this->usersByRole('customer'),
-            'stats' => $this->statsForRole('customer'),
+            'customers' => $this->usersByRole('customer_member'),
+            'stats' => $this->statsForRole('customer_member'),
         ]);
     }
 
@@ -31,7 +33,7 @@ class AdminUserController extends Controller
     // Detail customer
     public function customerShow(User $user): View
     {
-        abort_unless($user->role === 'customer', 404);
+        abort_unless($this->isCustomerMember($user), 404);
 
         return view('admin.customer.show', ['customer' => $user]);
     }
@@ -39,7 +41,7 @@ class AdminUserController extends Controller
     // Form edit customer
     public function customerEdit(User $user): View
     {
-        abort_unless($user->role === 'customer', 404);
+        abort_unless($this->isCustomerMember($user), 404);
 
         return view('admin.customer.edit', ['customer' => $user]);
     }
@@ -61,12 +63,19 @@ class AdminUserController extends Controller
             'password.confirmed' => 'Konfirmasi password tidak cocok.',
         ]);
 
-        User::create([
-            'name' => $validated['name'],
-            'email' => $validated['email'],
-            'password' => Hash::make($validated['password']),
-            'role' => 'customer',
-        ]);
+        DB::transaction(function () use ($validated): void {
+            $customer = User::query()->create([
+                'name' => $validated['name'],
+                'email' => $validated['email'],
+                'password' => Hash::make($validated['password']),
+                'role' => 'customer_member',
+            ]);
+
+            $customer->customerProfile()->create([
+                'nama' => $customer->name,
+                'status' => 'aktif',
+            ]);
+        });
 
         return redirect()->route('admin.customer')->with('success', 'Customer berhasil ditambahkan.');
     }
@@ -74,7 +83,7 @@ class AdminUserController extends Controller
     // Perbarui data customer
     public function updateCustomer(Request $request, User $user): RedirectResponse
     {
-        abort_unless($user->role === 'customer', 404);
+        abort_unless($this->isCustomerMember($user), 404);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -91,7 +100,13 @@ class AdminUserController extends Controller
             $user->password = Hash::make($validated['password']);
         }
 
-        $user->save();
+        DB::transaction(function () use ($user): void {
+            $user->save();
+            $user->customerProfile()->updateOrCreate(
+                [],
+                ['nama' => $user->name, 'status' => 'aktif'],
+            );
+        });
 
         return redirect()->route('admin.customer')->with('success', 'Data customer berhasil diperbarui.');
     }
@@ -99,7 +114,7 @@ class AdminUserController extends Controller
     // Hapus customer
     public function destroyCustomer(User $user): RedirectResponse
     {
-        abort_unless($user->role === 'customer', 404);
+        abort_unless($this->isCustomerMember($user), 404);
         $user->delete();
 
         return redirect()->route('admin.customer')->with('success', 'Customer berhasil dihapus.');
@@ -207,9 +222,9 @@ class AdminUserController extends Controller
     // ==================== FUNGSI BANTUAN ====================
 
     // Mengambil daftar user berdasarkan role, terbaru di urutan pertama
-    protected function usersByRole(string $role)
+    protected function usersByRole(string $role): Collection
     {
-        return User::query()->where('role', $role)->latest()->get();
+        return $this->usersQueryForRole($role)->latest()->get();
     }
 
     // Menghitung statistik user berdasarkan role
@@ -220,12 +235,25 @@ class AdminUserController extends Controller
         return [
             'total' => $users->count(),
             'active' => $users->count(),
-            'newThisMonth' => User::query()
-                ->where('role', $role)
+            'newThisMonth' => $this->usersQueryForRole($role)
                 ->whereMonth('created_at', now()->month)
                 ->count(),
             'review' => 0,
             'lastUpdated' => $users->first()?->updated_at?->translatedFormat('d M Y') ?? 'Belum ada',
         ];
+    }
+
+    protected function usersQueryForRole(string $role): Builder
+    {
+        if ($role === 'customer_member') {
+            return User::query()->whereIn('role', ['customer_member', 'customer', 'costumer']);
+        }
+
+        return User::query()->where('role', $role);
+    }
+
+    protected function isCustomerMember(User $user): bool
+    {
+        return in_array($user->role, ['customer_member', 'customer', 'costumer'], true);
     }
 }

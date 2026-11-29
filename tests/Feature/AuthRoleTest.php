@@ -73,6 +73,68 @@ class AuthRoleTest extends TestCase
         $this->assertAuthenticatedAs($user);
     }
 
+    public function test_kasir_can_login_and_redirect_to_kasir_dashboard(): void
+    {
+        $user = User::factory()->create([
+            'name' => 'Kasir',
+            'email' => 'kasir@toko.test',
+            'password' => bcrypt('kasir123'),
+            'role' => 'kasir',
+        ]);
+
+        $response = $this->post('/login', [
+            'email' => 'kasir@toko.test',
+            'password' => 'kasir123',
+        ]);
+
+        $response->assertRedirect(route('kasir.dashboard'));
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_customer_member_can_login_and_redirect_to_customer_dashboard(): void
+    {
+        $user = User::factory()->create([
+            'name' => 'Customer Member',
+            'email' => 'member@toko.test',
+            'password' => bcrypt('member123'),
+            'role' => 'customer_member',
+        ]);
+
+        $response = $this->post('/login', [
+            'email' => 'member@toko.test',
+            'password' => 'member123',
+        ]);
+
+        $response->assertRedirect(route('customer.dashboard'));
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_kasir_can_view_cashier_pages_and_other_roles_are_denied(): void
+    {
+        $this->get(route('kasir.pos'))->assertRedirect(route('login'));
+
+        $kasir = User::factory()->create(['role' => 'kasir']);
+        $this->actingAs($kasir);
+
+        $this->get(route('kasir.dashboard'))
+            ->assertOk()
+            ->assertSee('Cetak Nota / Struk');
+
+        foreach ([
+            'kasir.pos',
+            'kasir.transaksi',
+            'kasir.struk',
+            'kasir.laporan',
+            'kasir.stok',
+        ] as $routeName) {
+            $this->get(route($routeName))->assertOk();
+        }
+
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+
+        $this->get(route('kasir.pos'))->assertRedirect(route('login'));
+    }
+
     public function test_costumer_can_login_and_redirect_to_customer_dashboard(): void
     {
         $user = User::factory()->create([
