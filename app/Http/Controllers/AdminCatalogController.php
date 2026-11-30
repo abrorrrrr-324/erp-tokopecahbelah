@@ -3,117 +3,101 @@
 namespace App\Http\Controllers;
 
 use App\Models\Product;
+use App\Models\ProductCategory;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class AdminCatalogController extends Controller
 {
-    // ==================== KATALOG ADMIN ====================
-
-    // Menampilkan produk dan statistik katalog
     public function index(): View
     {
-        $search = request()->query('search');
-
-        $query = Product::query();
-
-        if ($search !== null && $search !== '') {
-            $keyword = strtolower(trim((string) $search));
-
-            $query->where(function ($query) use ($keyword) {
-                $query->whereRaw('LOWER(name) LIKE ?', ['%' . $keyword . '%'])
-                    ->orWhereRaw('LOWER(category) LIKE ?', ['%' . $keyword . '%']);
-            });
-        }
-
-        $totalProduk = Product::count();
-        $stokRendah = Product::where('stock', '<=', 10)->count();
-        $kategori = Product::whereNotNull('category')
-            ->where('category', '<>', '')
-            ->distinct()
-            ->count('category');
-
-        $penjualanBulanIni = Product::sum('price');
-
-        $products = $query
+        $products = $this->catalogQuery()
+            ->with('categoryRecord')
             ->latest('updated_at')
             ->latest('id')
             ->get();
 
-        return view('admin.katalog.index', compact(
-            'products',
-            'totalProduk',
-            'stokRendah',
-            'kategori',
-            'penjualanBulanIni',
-        ));
+        return view('admin.katalog.index', compact('products'));
     }
 
-    // Form tambah produk
     public function create(): View
     {
         return view('admin.katalog.create', ['product' => new Product]);
     }
 
-    // Detail produk untuk admin
     public function show(Product $product): View
     {
+        $product->load('categoryRecord');
+
         return view('admin.katalog.show', ['product' => $product]);
     }
 
-    // ==================== KATALOG GUDANG ====================
-
-    // Daftar produk untuk kepala gudang
     public function gudangIndex(): View
     {
         return $this->catalogIndexView('kepala_gudang');
     }
 
-    // Detail produk untuk kepala gudang
     public function gudangShow(Product $product): View
     {
         return $this->catalogDetailView($product, 'kepala_gudang');
     }
 
-    // ==================== CEK STOK KEPALA GUDANG ====================
-
-    // Menampilkan halaman cek stok barang
-    public function cekStok(): View
+    public function cekStok(Request $request): View
     {
-        $search = request()->query('search');
+        $filters = $request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+            'category_id' => ['nullable', 'integer', Rule::exists('kategori_produk', 'id')],
+            'stock_status' => ['nullable', Rule::in(['habis', 'menipis', 'aman'])],
+        ]);
 
-        $query = Product::query();
-
-        // Pencarian nama dan kategori produk
-        if ($search !== null && $search !== '') {
-            $keyword = strtolower(trim((string) $search));
-
-            $query->where(function ($query) use ($keyword) {
-                $query->whereRaw('LOWER(name) LIKE ?', ['%' . $keyword . '%'])
-                    ->orWhereRaw('LOWER(category) LIKE ?', ['%' . $keyword . '%']);
-            });
-        }
-
-        // Statistik seluruh produk
         $totalProduk = Product::count();
-        $totalStok = Product::sum('stock');
+        $totalStok = Product::sum('stok');
+        $stokHabis = Product::where('stok', '<=', 0)->count();
 
-        $stokHabis = Product::where('stock', '<=', 0)->count();
-
-        $stokMenipis = Product::where('stock', '>', 0)
-            ->whereRaw('stock <= COALESCE(minimum_stock, 10)')
+        $stokMenipis = Product::where('stok', '>', 0)
+            ->whereColumn('stok', '<=', 'stok_minimum')
             ->count();
 
-        // Mengambil data produk
+        $query = $this->catalogQuery()->with('categoryRecord');
+
+        if (! empty($filters['category_id'])) {
+            $query->where('category_id', $filters['category_id']);
+        }
+
+        if (($filters['stock_status'] ?? null) === 'habis') {
+            $query->where('stok', '<=', 0);
+        } elseif (($filters['stock_status'] ?? null) === 'menipis') {
+            $query->where('stok', '>', 0)
+                ->whereColumn('stok', '<=', 'stok_minimum');
+        } elseif (($filters['stock_status'] ?? null) === 'aman') {
+            $query->where('stok', '>', 0)
+                ->whereColumn('stok', '>', 'stok_minimum');
+        }
+
         $products = $query
             ->latest('updated_at')
             ->latest('id')
-            ->get();
+            ->paginate(15)
+            ->withQueryString();
+
+        $categoryIds = Product::query()
+            ->whereNotNull('category_id')
+            ->distinct()
+            ->pluck('category_id');
+        $categories = ProductCategory::query()
+            ->whereIn('id', $categoryIds)
+            ->orderBy('nama')
+            ->get(['id', 'nama']);
 
         return view('kepalagudang.cek-stok', compact(
             'products',
+            'categories',
             'totalProduk',
             'totalStok',
             'stokHabis',
@@ -121,50 +105,54 @@ class AdminCatalogController extends Controller
         ));
     }
 
-
-    // ==================== KATALOG CUSTOMER ====================
-
-    // Daftar produk untuk customer
     public function customerIndex(): View
     {
         return $this->catalogIndexView('customer');
     }
 
-    // Detail produk untuk customer
     public function customerShow(Product $product): View
     {
         return $this->catalogDetailView($product, 'customer');
     }
 
-    // ==================== CRUD PRODUK ADMIN ====================
-
-    // Form edit produk
     public function edit(Product $product): View
     {
+        $product->load('categoryRecord');
+
         return view('admin.katalog.edit', ['product' => $product]);
     }
 
-    // Validasi dan simpan produk baru beserta foto
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'sku' => ['nullable', 'string', 'max:50'],
-            'name' => ['required', 'string', 'max:255'],
-            'category' => ['required', 'string', 'max:255'],
+            'sku' => [
+                'nullable',
+                'string',
+                'max:50',
+                Rule::unique('produk', 'sku')->where(
+                    fn (QueryBuilder $query): QueryBuilder => $query->whereNull('supplier_id'),
+                ),
+            ],
+            'name' => ['required', 'string', 'max:150'],
+            'category' => ['required', 'string', 'max:100'],
             'stock' => ['required', 'integer', 'min:0'],
             'price' => ['required', 'integer', 'min:0'],
             'buy_price' => ['nullable', 'integer', 'min:0'],
             'description' => ['nullable', 'string'],
             'unit' => ['nullable', 'string', 'max:30'],
             'minimum_stock' => ['nullable', 'integer', 'min:0'],
+            'status' => ['required', Rule::in(['aktif', 'promo', 'nonaktif'])],
             'photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ]);
 
-        // Membuat SKU otomatis jika tidak diisi
-        $validated['sku'] = $validated['sku'] ?? 'PRD-' . strtoupper(substr(sha1((string) now()->timestamp . random_int(1000, 9999)), 0, 8));
+        $validated['sku'] = $validated['sku'] ?? $this->generateSku();
+        $validated['category_id'] = $this->resolveCategoryId($validated['category']);
+        unset($validated['category']);
+        $validated['buy_price'] = $validated['buy_price'] ?? 0;
+        $validated['unit'] = $validated['unit'] ?? 'pcs';
+        $validated['minimum_stock'] = $validated['minimum_stock'] ?? 0;
         $validated['created_by'] = auth()->user()?->id;
 
-        // Upload foto ke storage public
         if ($request->hasFile('photo')) {
             $validated['photo'] = $request->file('photo')->store('products', 'public');
         }
@@ -174,48 +162,68 @@ class AdminCatalogController extends Controller
         return redirect()->route('admin.katalog')->with('success', 'Produk berhasil ditambahkan.');
     }
 
-    // Validasi dan perbarui produk
     public function update(Request $request, Product $product): RedirectResponse
     {
         $validated = $request->validate([
-            'sku' => ['nullable', 'string', 'max:50'],
-            'name' => ['required', 'string', 'max:255'],
-            'category' => ['required', 'string', 'max:255'],
+            'sku' => [
+                'nullable',
+                'string',
+                'max:50',
+                Rule::unique('produk', 'sku')
+                    ->where(fn (QueryBuilder $query): QueryBuilder => $query->whereNull('supplier_id'))
+                    ->ignore($product->id),
+            ],
+            'name' => ['required', 'string', 'max:150'],
+            'category' => ['required', 'string', 'max:100'],
             'stock' => ['required', 'integer', 'min:0'],
             'price' => ['required', 'integer', 'min:0'],
             'buy_price' => ['nullable', 'integer', 'min:0'],
             'description' => ['nullable', 'string'],
             'unit' => ['nullable', 'string', 'max:30'],
             'minimum_stock' => ['nullable', 'integer', 'min:0'],
+            'status' => ['required', Rule::in(['aktif', 'promo', 'nonaktif'])],
             'photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ]);
 
-        // Hapus foto lama jika diganti dengan foto baru
+        $validated['category_id'] = $this->resolveCategoryId($validated['category']);
+        unset($validated['category']);
+        $validated['buy_price'] = $validated['buy_price'] ?? 0;
+        $validated['unit'] = $validated['unit'] ?? 'pcs';
+        $validated['minimum_stock'] = $validated['minimum_stock'] ?? 0;
+
         if ($request->hasFile('photo')) {
             $this->deletePhotoIfExists($product->photo);
             $validated['photo'] = $request->file('photo')->store('products', 'public');
         }
 
-        // Pertahankan SKU lama jika input SKU kosong
-        $validated['sku'] = $validated['sku'] ?? ($product->sku ?? 'PRD-' . strtoupper(substr(sha1((string) now()->timestamp . random_int(1000, 9999)), 0, 8)));
+        $validated['sku'] = $validated['sku'] ?? $product->sku ?? $this->generateSku();
 
         $product->update($validated);
 
         return redirect()->route('admin.katalog')->with('success', 'Produk berhasil diperbarui.');
     }
 
-    // Hapus foto dan data produk
     public function destroy(Product $product): RedirectResponse
     {
+        foreach ([
+            'detail_penjualan',
+            'detail_pembelian',
+            'detail_penerimaan_barang',
+            'pergerakan_stok',
+            'log_audit_kerusakan',
+        ] as $table) {
+            if (DB::table($table)->where('produk_id', $product->id)->exists()) {
+                return redirect()->route('admin.katalog')
+                    ->with('error', 'Produk yang sudah memiliki riwayat transaksi atau stok tidak dapat dihapus.');
+            }
+        }
+
         $this->deletePhotoIfExists($product->photo);
         $product->delete();
 
         return redirect()->route('admin.katalog')->with('success', 'Produk berhasil dihapus.');
     }
 
-    // ==================== FUNGSI BANTUAN ====================
-
-    // Memeriksa keberadaan foto sebelum menghapusnya
     protected function deletePhotoIfExists(?string $photoPath): void
     {
         if ($photoPath && Storage::disk('public')->exists($photoPath)) {
@@ -223,22 +231,10 @@ class AdminCatalogController extends Controller
         }
     }
 
-    // Menampilkan daftar produk berdasarkan role
     protected function catalogIndexView(string $role): View
     {
-        $search = request()->query('search');
-        $query = Product::query();
-
-        if ($search !== null && $search !== '') {
-            $keyword = strtolower(trim((string) $search));
-
-            $query->where(function ($query) use ($keyword) {
-                $query->whereRaw('LOWER(name) LIKE ?', ['%' . $keyword . '%'])
-                    ->orWhereRaw('LOWER(category) LIKE ?', ['%' . $keyword . '%']);
-            });
-        }
-
-        $products = $query
+        $products = $this->catalogQuery()
+            ->with('categoryRecord')
             ->latest('updated_at')
             ->latest('id')
             ->get();
@@ -257,5 +253,47 @@ class AdminCatalogController extends Controller
             'role' => $role,
             'backRoute' => $role === 'customer' ? route('customer.katalog') : route('gudang.katalog'),
         ]);
+    }
+
+    private function catalogQuery(): Builder
+    {
+        $query = Product::query();
+        $search = request()->query('search');
+
+        if (! is_string($search) || trim($search) === '') {
+            return $query;
+        }
+
+        $keyword = mb_strtolower(trim($search));
+        $pattern = '%'.$keyword.'%';
+
+        return $query->where(function (Builder $query) use ($pattern): void {
+            $query->whereRaw('LOWER(nama) LIKE ?', [$pattern])
+                ->orWhereHas('categoryRecord', fn (Builder $categoryQuery) => $categoryQuery
+                    ->whereRaw('LOWER(nama) LIKE ?', [$pattern]))
+                ->orWhereRaw('LOWER(status) LIKE ?', [$pattern]);
+        });
+    }
+
+    private function resolveCategoryId(string $name): int
+    {
+        $categoryName = trim($name);
+        $category = ProductCategory::query()
+            ->whereRaw('LOWER(nama) = ?', [mb_strtolower($categoryName)])
+            ->first();
+
+        if ($category) {
+            return $category->id;
+        }
+
+        return ProductCategory::query()->create([
+            'nama' => $categoryName,
+            'status' => 'aktif',
+        ])->id;
+    }
+
+    private function generateSku(): string
+    {
+        return 'PRD-'.strtoupper(substr(sha1((string) now()->timestamp.random_int(1000, 9999)), 0, 8));
     }
 }

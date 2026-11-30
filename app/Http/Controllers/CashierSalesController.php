@@ -16,6 +16,8 @@ use Illuminate\View\View;
 
 class CashierSalesController extends Controller
 {
+    private const AVAILABLE_PRODUCT_STATUSES = ['aktif', 'promo'];
+
     public function dashboard(): View
     {
         $todaySales = SalesTransaction::query()
@@ -29,7 +31,7 @@ class CashierSalesController extends Controller
             ['label' => 'Transaksi hari ini', 'value' => (string) $todayCount],
             ['label' => 'Rata-rata transaksi', 'value' => $this->rupiah($todayCount > 0 ? $todayTotal / $todayCount : 0)],
             ['label' => 'Stok perlu perhatian', 'value' => (string) Product::query()
-                ->where('status', 'aktif')
+                ->whereIn('status', self::AVAILABLE_PRODUCT_STATUSES)
                 ->whereColumn('stok', '<=', 'stok_minimum')
                 ->count().' produk'],
         ];
@@ -71,7 +73,7 @@ class CashierSalesController extends Controller
     {
         $products = Product::query()
             ->select(['id', 'sku', 'nama', 'harga_jual', 'stok', 'satuan', 'status'])
-            ->where('status', 'aktif')
+            ->whereIn('status', self::AVAILABLE_PRODUCT_STATUSES)
             ->orderBy('nama')
             ->get();
 
@@ -103,7 +105,9 @@ class CashierSalesController extends Controller
                 'required',
                 'integer',
                 'distinct',
-                Rule::exists('produk', 'id')->where('status', 'aktif'),
+                Rule::exists('produk', 'id')->where(
+                    fn (QueryBuilder $query) => $query->whereIn('status', self::AVAILABLE_PRODUCT_STATUSES),
+                ),
             ],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:1000000'],
             'payment_method' => ['required', Rule::in(['tunai', 'qris', 'transfer'])],
@@ -147,7 +151,7 @@ class CashierSalesController extends Controller
                 $quantity = (int) $item['quantity'];
                 $availableStock = (int) $product->getRawOriginal('stok');
 
-                if ($product->status !== 'aktif') {
+                if (! in_array($product->status, self::AVAILABLE_PRODUCT_STATUSES, true)) {
                     throw ValidationException::withMessages([
                         'items' => "Produk {$product->nama} tidak aktif.",
                     ]);
@@ -396,7 +400,7 @@ class CashierSalesController extends Controller
             ->orderBy('nama')
             ->paginate(25);
 
-        $activeProducts = Product::query()->where('status', 'aktif');
+        $activeProducts = Product::query()->whereIn('status', self::AVAILABLE_PRODUCT_STATUSES);
 
         return view('kasir.stok', [
             'products' => $products,

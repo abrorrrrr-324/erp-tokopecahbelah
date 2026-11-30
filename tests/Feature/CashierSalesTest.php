@@ -95,6 +95,22 @@ class CashierSalesTest extends TestCase
         $this->assertSame(2, (int) $product->fresh()->stok);
     }
 
+    public function test_cashier_can_sell_a_promo_product(): void
+    {
+        $cashier = User::factory()->create(['role' => 'kasir']);
+        $product = $this->createProduct('POS-006', 'Gelas Promo', '5000', 3, 'promo');
+
+        $response = $this->actingAs($cashier)->post(route('kasir.pos.store'), [
+            'customer_type' => 'umum',
+            'items' => [['product_id' => $product->id, 'quantity' => 1]],
+            'payment_method' => 'tunai',
+            'amount_paid' => '5000',
+        ]);
+
+        $response->assertRedirect(route('kasir.transaksi.show', SalesTransaction::query()->firstOrFail()));
+        $this->assertSame(2, (int) $product->fresh()->stok);
+    }
+
     public function test_cashier_cannot_complete_sale_with_insufficient_payment_or_stock(): void
     {
         $cashier = User::factory()->create(['role' => 'kasir']);
@@ -147,7 +163,7 @@ class CashierSalesTest extends TestCase
         $this->assertSame(5, (int) $product->fresh()->stok);
     }
 
-    private function createProduct(string $sku, string $name, string $price, int $stock): Product
+    private function createProduct(string $sku, string $name, string $price, int $stock, string $status = 'aktif'): Product
     {
         return Product::query()->create([
             'sku' => $sku,
@@ -157,7 +173,7 @@ class CashierSalesTest extends TestCase
             'stok' => $stock,
             'stok_minimum' => 1,
             'satuan' => 'pcs',
-            'status' => 'aktif',
+            'status' => $status,
         ]);
     }
 }

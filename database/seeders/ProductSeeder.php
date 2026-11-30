@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\Product;
+use App\Models\ProductCategory;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 
@@ -15,7 +16,7 @@ class ProductSeeder extends Seeder
     {
         $adminId = User::where('email', 'admin@gmail.com')->value('id');
 
-        if (!$adminId) {
+        if (! $adminId) {
             $this->command->error(
                 'Admin dengan email admin@gmail.com tidak ditemukan.'
             );
@@ -267,18 +268,33 @@ class ProductSeeder extends Seeder
         ];
 
         foreach ($products as $product) {
+            $category = ProductCategory::query()
+                ->whereRaw('LOWER(nama) = ?', [mb_strtolower($product['category'])])
+                ->first();
+
+            if (! $category) {
+                $category = ProductCategory::query()->create([
+                    'nama' => $product['category'],
+                    'status' => 'aktif',
+                ]);
+            }
+
             Product::updateOrCreate(
                 ['sku' => $product['sku']],
                 [
                     'name' => $product['name'],
                     'description' => $product['description'],
-                    'category' => $product['category'],
+                    'category_id' => $category->id,
                     'buy_price' => $product['buy_price'],
                     'price' => $product['price'],
                     'unit' => $product['unit'],
                     'stock' => $product['stock'],
                     'minimum_stock' => $product['minimum_stock'],
-                    'status' => $product['status'],
+                    'status' => match (mb_strtolower($product['status'])) {
+                        'promo' => 'promo',
+                        'nonaktif', 'tidak aktif' => 'nonaktif',
+                        default => 'aktif',
+                    },
                     'photo' => null,
                     'created_by' => $adminId,
                 ]

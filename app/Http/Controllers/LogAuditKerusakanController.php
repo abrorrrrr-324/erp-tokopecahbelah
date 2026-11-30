@@ -3,8 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\LogAuditKerusakan;
-use App\Models\Product;
 use App\Models\PergerakanStok;
+use App\Models\Product;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -24,7 +24,7 @@ class LogAuditKerusakanController extends Controller
 
     public function create()
     {
-        $produks = Product::where('status', 'aktif')
+        $produks = Product::whereIn('status', ['aktif', 'promo'])
             ->orderBy('nama')
             ->get();
 
@@ -86,7 +86,7 @@ class LogAuditKerusakanController extends Controller
                     'referensi_id' => $log->id,
                     'user_id' => Auth::id(),
                     'catatan' => 'Pengurangan stok karena kerusakan: '
-                        . $validated['keterangan_kerusakan'],
+                        .$validated['keterangan_kerusakan'],
                 ]);
             });
 

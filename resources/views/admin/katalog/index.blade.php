@@ -7,9 +7,9 @@
 @section('content')
     @php
         $statusClasses = [
-            'Promo' => 'bg-emerald-100 text-emerald-700',
-            'Hampir habis' => 'bg-amber-100 text-amber-700',
-            'Aktif' => 'bg-stone-100 text-stone-700',
+            'promo' => 'bg-emerald-100 text-emerald-700',
+            'nonaktif' => 'bg-stone-100 text-stone-700',
+            'aktif' => 'bg-amber-100 text-amber-700',
         ];
     @endphp
 
@@ -84,6 +84,7 @@
                             <th class="pb-3 pr-4 font-semibold">Kategori</th>
                             <th class="pb-3 pr-4 font-semibold">Stok</th>
                             <th class="pb-3 pr-4 font-semibold">Harga</th>
+                            <th class="pb-3 pr-4 font-semibold">Status</th>
                             <th class="pb-3 text-right font-semibold">Aksi</th>
                         </tr>
                     </thead>
@@ -121,6 +122,11 @@
                                     Rp {{ number_format($product->price, 0, ',', '.') }}
                                 </td>
 
+                                <td class="py-3 pr-4">
+                                    <span class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold {{ $statusClasses[$product->status] ?? 'bg-stone-100 text-stone-700' }}">
+                                        {{ ucfirst($product->status) }}
+                                    </span>
+                                </td>
 
                                 {{-- Aksi --}}
                                 <td class="py-3 text-right">

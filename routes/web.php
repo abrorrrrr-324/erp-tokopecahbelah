@@ -13,7 +13,6 @@ use App\Http\Controllers\SupplierCatalogController;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Facades\Schema;
 
 Route::get('/', function () {
     if (auth()->check()) {
@@ -43,19 +42,8 @@ Route::post('/logout', [AuthController::class, 'logout'])
 Route::middleware(['auth', 'role:admin'])->group(function () {
 
     Route::get('/admin/dashboard', function () {
-        $productTable = Schema::hasTable('products')
-            ? 'products'
-            : (Schema::hasTable('produk') ? 'produk' : null);
-
-        $totalProduk = $productTable
-            ? Product::query()->from($productTable)->count()
-            : 0;
-
-        $stockColumn = $productTable === 'produk' ? 'stok' : 'stock';
-
-        $totalStok = $productTable
-            ? (int) Product::query()->from($productTable)->sum($stockColumn)
-            : 0;
+        $totalProduk = Product::count();
+        $totalStok = (int) Product::sum('stok');
 
         $customerCount = User::query()
             ->whereIn('role', ['customer_member', 'customer', 'costumer'])

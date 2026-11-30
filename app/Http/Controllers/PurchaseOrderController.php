@@ -254,11 +254,43 @@ class PurchaseOrderController extends Controller
     public function supplierIndex(Request $request): View
     {
         $supplier = $this->supplierFor($request->user());
-        $orders = $supplier->purchaseOrders()
+        $filters = $request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+            'status' => ['nullable', Rule::in(['menunggu', 'dikonfirmasi', 'ditolak', 'dikirim'])],
+        ]);
+
+        $query = $supplier->purchaseOrders()
             ->with(['user', 'items.product'])
+            ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $query->where('status', $status));
+
+        $search = trim($filters['search'] ?? '');
+
+        if ($search !== '') {
+            $pattern = '%'.mb_strtolower($search).'%';
+            $orderId = preg_match('/^(?:PO-?)?0*(\d+)$/i', $search, $matches) === 1
+                ? (int) $matches[1]
+                : null;
+
+            $query->where(function (Builder $query) use ($pattern, $orderId): void {
+                $query->whereRaw('LOWER(status) LIKE ?', [$pattern])
+                    ->orWhereRaw('LOWER(catatan) LIKE ?', [$pattern])
+                    ->orWhereHas('user', fn (Builder $userQuery) => $userQuery
+                        ->whereRaw('LOWER(name) LIKE ?', [$pattern]))
+                    ->orWhereHas('items.product', fn (Builder $productQuery) => $productQuery
+                        ->whereRaw('LOWER(nama) LIKE ?', [$pattern])
+                        ->orWhereRaw('LOWER(sku) LIKE ?', [$pattern]));
+
+                if ($orderId !== null) {
+                    $query->orWhere('id', $orderId);
+                }
+            });
+        }
+
+        $orders = $query
             ->latest('tanggal_pesanan')
             ->latest('id')
-            ->paginate(15);
+            ->paginate(15)
+            ->withQueryString();
 
         return view('supplier.pesanan.index', compact('orders'));
     }
@@ -331,36 +363,38 @@ class PurchaseOrderController extends Controller
             ->route('supplier.pesanan.show', $purchaseOrder)
             ->with('success', 'Pesanan pembelian berhasil ditolak karena ada produk yang tidak tersedia.');
     }
+
     public function supplierShip(Request $request, PurchaseOrder $purchaseOrder): RedirectResponse
-{
-    $supplier = $this->supplierFor($request->user());
+    {
+        $supplier = $this->supplierFor($request->user());
 
-    $shipped = DB::transaction(function () use ($supplier, $purchaseOrder): bool {
-        $order = $supplier->purchaseOrders()
-            ->lockForUpdate()
-            ->findOrFail($purchaseOrder->id);
+        $shipped = DB::transaction(function () use ($supplier, $purchaseOrder): bool {
+            $order = $supplier->purchaseOrders()
+                ->lockForUpdate()
+                ->findOrFail($purchaseOrder->id);
 
-        if ($order->status !== 'dikonfirmasi') {
-            return false;
+            if ($order->status !== 'dikonfirmasi') {
+                return false;
+            }
+
+            $order->update([
+                'status' => 'dikirim',
+            ]);
+
+            return true;
+        });
+
+        if (! $shipped) {
+            return redirect()
+                ->route('supplier.pesanan.show', $purchaseOrder)
+                ->with('error', 'Pesanan hanya dapat dikirim setelah dikonfirmasi.');
         }
 
-        $order->update([
-            'status' => 'dikirim',
-        ]);
-
-        return true;
-    });
-
-    if (! $shipped) {
         return redirect()
             ->route('supplier.pesanan.show', $purchaseOrder)
-            ->with('error', 'Pesanan hanya dapat dikirim setelah dikonfirmasi.');
+            ->with('success', 'Pesanan berhasil ditandai sebagai barang dikirim.');
     }
 
-    return redirect()
-        ->route('supplier.pesanan.show', $purchaseOrder)
-        ->with('success', 'Pesanan berhasil ditandai sebagai barang dikirim.');
-}
     private function hasUnavailableProducts(PurchaseOrder $order): bool
     {
         return $order->items->contains(

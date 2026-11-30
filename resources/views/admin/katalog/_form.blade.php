@@ -60,6 +60,17 @@
         @error('minimum_stock') <span class="text-xs text-red-600">{{ $message }}</span> @enderror
     </div>
 
+    {{-- Status --}}
+    <div class="space-y-2">
+        <label for="status" class="text-sm font-medium text-stone-700">Status</label>
+        <select id="status" name="status" class="w-full rounded-xl border border-stone-200 bg-stone-50 px-3 py-2.5 text-stone-900 outline-none transition focus:border-amber-400 focus:bg-white" required>
+            <option value="aktif" @selected(old('status', $product->status ?? 'aktif') === 'aktif')>Aktif</option>
+            <option value="promo" @selected(old('status', $product->status ?? '') === 'promo')>Promo</option>
+            <option value="nonaktif" @selected(old('status', $product->status ?? '') === 'nonaktif')>Nonaktif</option>
+        </select>
+        @error('status') <span class="text-xs text-red-600">{{ $message }}</span> @enderror
+    </div>
+
     {{-- Deskripsi --}}
     <div class="space-y-2 md:col-span-2">
         <label for="description" class="text-sm font-medium text-stone-700">Deskripsi</label>

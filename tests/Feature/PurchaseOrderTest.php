@@ -304,6 +304,59 @@ class PurchaseOrderTest extends TestCase
             ->assertSee('PO-'.str_pad((string) $order->id, 5, '0', STR_PAD_LEFT));
     }
 
+    public function test_supplier_can_search_filter_and_sort_purchase_orders(): void
+    {
+        $supplier = Supplier::factory()->create();
+        $admin = User::factory()->create(['role' => 'admin']);
+        $product = SupplierProduct::factory()->create([
+            'supplier_id' => $supplier->id,
+            'nama' => 'Gelas Kaca Bening',
+        ]);
+        $newestOrder = PurchaseOrder::factory()->create([
+            'supplier_id' => $supplier->id,
+            'user_id' => $admin->id,
+            'status' => 'dikirim',
+            'tanggal_pesanan' => now(),
+        ]);
+        $olderOrder = PurchaseOrder::factory()->create([
+            'supplier_id' => $supplier->id,
+            'user_id' => $admin->id,
+            'status' => 'dikirim',
+            'tanggal_pesanan' => now()->subDay(),
+        ]);
+        $waitingOrder = PurchaseOrder::factory()->create([
+            'supplier_id' => $supplier->id,
+            'user_id' => $admin->id,
+            'status' => 'menunggu',
+            'tanggal_pesanan' => now()->subHours(2),
+        ]);
+
+        foreach ([$newestOrder, $olderOrder, $waitingOrder] as $order) {
+            PurchaseOrderItem::query()->create([
+                'purchase_order_id' => $order->id,
+                'produk_id' => $product->id,
+                'jumlah' => 1,
+                'harga' => 10000,
+                'sub_total' => 10000,
+            ]);
+        }
+
+        $this->actingAs($supplier->user)
+            ->get(route('supplier.pesanan', ['search' => 'Gelas Kaca', 'status' => 'dikirim']))
+            ->assertOk()
+            ->assertSeeInOrder([
+                'PO-'.str_pad((string) $newestOrder->id, 5, '0', STR_PAD_LEFT),
+                'PO-'.str_pad((string) $olderOrder->id, 5, '0', STR_PAD_LEFT),
+            ])
+            ->assertDontSee('PO-'.str_pad((string) $waitingOrder->id, 5, '0', STR_PAD_LEFT));
+
+        $this->actingAs($supplier->user)
+            ->get(route('supplier.pesanan', ['search' => 'PO-'.str_pad((string) $olderOrder->id, 5, '0', STR_PAD_LEFT)]))
+            ->assertOk()
+            ->assertSee('PO-'.str_pad((string) $olderOrder->id, 5, '0', STR_PAD_LEFT))
+            ->assertDontSee('PO-'.str_pad((string) $newestOrder->id, 5, '0', STR_PAD_LEFT));
+    }
+
     public function test_supplier_can_view_the_details_of_its_purchase_order(): void
     {
         $supplier = Supplier::factory()->create();

@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\PergerakanStok;
 use App\Models\Product;
+use App\Models\ProductCategory;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -24,11 +26,12 @@ class AdminCatalogTest extends TestCase
         ]);
 
         Product::create([
+            'sku' => 'PRD-TEST-001',
             'name' => 'Kursi Kayu Minimalis',
-            'category' => 'Furniture',
+            'category_id' => $this->categoryId('Furniture'),
             'stock' => 32,
             'price' => 1250000,
-            'status' => 'Aktif',
+            'status' => 'aktif',
             'created_by' => $admin->id,
         ]);
 
@@ -56,31 +59,124 @@ class AdminCatalogTest extends TestCase
                 'category' => 'Elektronik',
                 'stock' => 15,
                 'price' => 200000,
-                'status' => 'Promo',
+                'status' => 'promo',
                 'photo' => $file,
             ])
             ->assertRedirect(route('admin.katalog'))
             ->assertSessionHas('success', 'Produk berhasil ditambahkan.');
 
-        $this->assertDatabaseHas('products', [
-            'name' => 'Lampu Led',
-            'category' => 'Elektronik',
-            'status' => 'Promo',
+        $category = ProductCategory::query()->where('nama', 'Elektronik')->firstOrFail();
+
+        $this->assertDatabaseHas('produk', [
+            'nama' => 'Lampu Led',
+            'category_id' => $category->id,
+            'status' => 'promo',
         ]);
 
-        $product = Product::query()->where('name', 'Lampu Led')->firstOrFail();
+        $product = Product::query()->where('nama', 'Lampu Led')->firstOrFail();
         $this->assertNotNull($product->photo);
         Storage::disk('public')->assertExists($product->photo);
+    }
+
+    public function test_admin_can_update_product_and_its_category(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $product = Product::query()->create([
+            'sku' => 'PRD-TEST-002',
+            'name' => 'Lampu Lama',
+            'category_id' => $this->categoryId('Elektronik'),
+            'stock' => 5,
+            'price' => 10000,
+            'status' => 'aktif',
+            'created_by' => $admin->id,
+        ]);
+        $newCategoryId = $this->categoryId('Peralatan');
+
+        $this->actingAs($admin)
+            ->put(route('admin.katalog.update', $product), [
+                'sku' => $product->sku,
+                'name' => 'Lampu Baru',
+                'category' => 'Peralatan',
+                'stock' => 12,
+                'price' => 25000,
+                'buy_price' => 15000,
+                'unit' => 'pcs',
+                'minimum_stock' => 3,
+                'status' => 'promo',
+            ])
+            ->assertRedirect(route('admin.katalog'))
+            ->assertSessionHas('success', 'Produk berhasil diperbarui.');
+
+        $this->assertDatabaseHas('produk', [
+            'id' => $product->id,
+            'nama' => 'Lampu Baru',
+            'category_id' => $newCategoryId,
+            'stok' => 12,
+            'harga_jual' => 25000,
+            'harga_beli' => 15000,
+            'status' => 'promo',
+        ]);
+    }
+
+    public function test_admin_can_delete_a_product_without_inventory_history(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        Storage::fake('public');
+        Storage::disk('public')->put('products/lampu.jpg', 'photo');
+
+        $product = Product::query()->create([
+            'sku' => 'PRD-TEST-003',
+            'name' => 'Lampu Hapus',
+            'category_id' => $this->categoryId('Elektronik'),
+            'stock' => 1,
+            'price' => 10000,
+            'photo' => 'products/lampu.jpg',
+            'created_by' => $admin->id,
+        ]);
+
+        $this->actingAs($admin)
+            ->delete(route('admin.katalog.destroy', $product))
+            ->assertRedirect(route('admin.katalog'))
+            ->assertSessionHas('success', 'Produk berhasil dihapus.');
+
+        $this->assertDatabaseMissing('produk', ['id' => $product->id]);
+        Storage::disk('public')->assertMissing('products/lampu.jpg');
+    }
+
+    public function test_admin_cannot_delete_a_product_with_inventory_history(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $product = Product::query()->create([
+            'sku' => 'PRD-TEST-008',
+            'name' => 'Lampu Berhistori',
+            'category_id' => $this->categoryId('Elektronik'),
+            'stock' => 1,
+            'price' => 10000,
+        ]);
+        PergerakanStok::query()->create([
+            'produk_id' => $product->id,
+            'jenis' => 'masuk',
+            'jumlah' => 1,
+            'user_id' => $admin->id,
+        ]);
+
+        $this->actingAs($admin)
+            ->delete(route('admin.katalog.destroy', $product))
+            ->assertRedirect(route('admin.katalog'))
+            ->assertSessionHas('error', 'Produk yang sudah memiliki riwayat transaksi atau stok tidak dapat dihapus.');
+
+        $this->assertDatabaseHas('produk', ['id' => $product->id]);
     }
 
     public function test_gudang_and_customer_can_view_catalog_pages(): void
     {
         Product::create([
+            'sku' => 'PRD-TEST-004',
             'name' => 'Lemari Minimalis',
-            'category' => 'Furniture',
+            'category_id' => $this->categoryId('Furniture'),
             'stock' => 12,
             'price' => 2450000,
-            'status' => 'Aktif',
+            'status' => 'aktif',
             'created_by' => User::factory()->create(['role' => 'admin'])->id,
         ]);
 
@@ -109,6 +205,72 @@ class AdminCatalogTest extends TestCase
             ->assertSee('Katalog Barang');
     }
 
+    public function test_warehouse_stock_list_can_search_and_filter_products(): void
+    {
+        $warehouseUser = User::factory()->create(['role' => 'kepala_gudang']);
+        $glassCategoryId = $this->categoryId('Gelas');
+        $plateCategoryId = $this->categoryId('Piring');
+
+        Product::query()->create([
+            'sku' => 'STOCK-LOW-001',
+            'name' => 'Vas Bening',
+            'category_id' => $glassCategoryId,
+            'stock' => 3,
+            'minimum_stock' => 5,
+            'price' => 10000,
+            'status' => 'aktif',
+        ]);
+        Product::query()->create([
+            'sku' => 'STOCK-LOW-002',
+            'name' => 'Vas Piring',
+            'category_id' => $plateCategoryId,
+            'stock' => 3,
+            'minimum_stock' => 5,
+            'price' => 10000,
+            'status' => 'aktif',
+        ]);
+        Product::query()->create([
+            'sku' => 'STOCK-EMPTY-001',
+            'name' => 'Vas Habis',
+            'category_id' => $glassCategoryId,
+            'stock' => 0,
+            'minimum_stock' => 5,
+            'price' => 10000,
+            'status' => 'aktif',
+        ]);
+        Product::query()->create([
+            'sku' => 'STOCK-SAFE-001',
+            'name' => 'Vas Aman',
+            'category_id' => $glassCategoryId,
+            'stock' => 10,
+            'minimum_stock' => 5,
+            'price' => 10000,
+            'status' => 'aktif',
+        ]);
+
+        $this->actingAs($warehouseUser)
+            ->get(route('gudang.cek-stok', [
+                'search' => 'Vas',
+                'category_id' => $glassCategoryId,
+                'stock_status' => 'menipis',
+            ]))
+            ->assertOk()
+            ->assertSee('Vas Bening')
+            ->assertDontSee('Vas Piring')
+            ->assertDontSee('Vas Habis')
+            ->assertDontSee('Vas Aman');
+
+        $this->actingAs($warehouseUser)
+            ->get(route('gudang.cek-stok', ['stock_status' => 'habis']))
+            ->assertSee('Vas Habis')
+            ->assertDontSee('Vas Bening');
+
+        $this->actingAs($warehouseUser)
+            ->get(route('gudang.cek-stok', ['stock_status' => 'aman']))
+            ->assertSee('Vas Aman')
+            ->assertDontSee('Vas Habis');
+    }
+
     public function test_admin_catalog_confirmation_messages_use_logout_style_copy(): void
     {
         $admin = User::factory()->create([
@@ -116,11 +278,12 @@ class AdminCatalogTest extends TestCase
         ]);
 
         $product = Product::create([
+            'sku' => 'PRD-TEST-005',
             'name' => 'Kursi Kayu Minimalis',
-            'category' => 'Furniture',
+            'category_id' => $this->categoryId('Furniture'),
             'stock' => 32,
             'price' => 1250000,
-            'status' => 'Aktif',
+            'status' => 'aktif',
             'created_by' => $admin->id,
         ]);
 
@@ -142,20 +305,22 @@ class AdminCatalogTest extends TestCase
         ]);
 
         Product::create([
+            'sku' => 'PRD-TEST-006',
             'name' => 'Kursi Kayu Minimalis',
-            'category' => 'Furniture',
+            'category_id' => $this->categoryId('Furniture'),
             'stock' => 12,
             'price' => 800000,
-            'status' => 'Aktif',
+            'status' => 'aktif',
             'created_by' => $admin->id,
         ]);
 
         Product::create([
+            'sku' => 'PRD-TEST-007',
             'name' => 'Lemari Kayu Besar',
-            'category' => 'Furniture',
+            'category_id' => $this->categoryId('Furniture'),
             'stock' => 9,
             'price' => 1200000,
-            'status' => 'Hampir habis',
+            'status' => 'nonaktif',
             'created_by' => $admin->id,
         ]);
 
@@ -166,9 +331,17 @@ class AdminCatalogTest extends TestCase
             ->assertDontSee('Lemari Kayu Besar');
 
         $this->actingAs($admin)
-            ->get(route('admin.katalog', ['search' => 'Hampir habis']))
+            ->get(route('admin.katalog', ['search' => 'nonaktif']))
             ->assertOk()
             ->assertSee('Lemari Kayu Besar');
+    }
+
+    private function categoryId(string $name): int
+    {
+        return ProductCategory::query()->firstOrCreate(
+            ['nama' => $name],
+            ['status' => 'aktif'],
+        )->id;
     }
 
     public function test_admin_can_manage_customer_and_supplier_records(): void

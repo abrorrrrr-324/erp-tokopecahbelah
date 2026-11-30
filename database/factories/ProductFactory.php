@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Models\Product;
+use App\Models\ProductCategory;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -18,12 +19,16 @@ class ProductFactory extends Factory
      */
     public function definition(): array
     {
+        $category = ProductCategory::query()->firstOrCreate([
+            'nama' => fake()->randomElement(['Furniture', 'Elektronik', 'Textil', 'Peralatan']),
+        ]);
+
         return [
             'name' => fake()->words(3, true),
-            'category' => fake()->randomElement(['Furniture', 'Elektronik', 'Textil', 'Peralatan']),
+            'category_id' => $category->id,
             'stock' => fake()->numberBetween(5, 100),
             'price' => fake()->numberBetween(100000, 5000000),
-            'status' => fake()->randomElement(['Aktif', 'Promo', 'Hampir habis']),
+            'status' => fake()->randomElement(['aktif', 'promo']),
             'created_by' => User::query()->inRandomOrder()->value('id') ?? User::factory()->create()->id,
         ];
     }
