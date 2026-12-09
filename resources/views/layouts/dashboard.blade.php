@@ -30,7 +30,7 @@
             ['label' => 'Audit Log', 'icon' => '📝', 'route' => 'gudang.log-audit.index'],
             ['label' => 'Mutasi Keluar', 'icon' => '🚚', 'route' => null],
             ['label' => 'Penerimaan Barang', 'icon' => '📥', 'route' => 'gudang.penerimaan'],
-            ['label' => 'Laporan Stok', 'icon' => '📈', 'route' => 'gudang.laporan-stok'],
+            ['label' => 'Laporan Stok dan Mutasi Barang', 'icon' => '📈', 'route' => 'gudang.laporan-stok'],
         ],
         'kasir' => [
             ['label' => 'Dashboard', 'icon' => '🏠', 'route' => 'kasir.dashboard'],

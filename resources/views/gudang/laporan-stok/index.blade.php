@@ -1,8 +1,8 @@
 @extends('layouts.dashboard')
 
-@section('title', 'Laporan Stok')
+@section('title', 'Laporan Stok dan Mutasi Barang')
 @section('page_kicker', 'Kepala Gudang')
-@section('page_title', 'Laporan Stok Masuk & Keluar')
+@section('page_title', 'Laporan Stok dan Mutasi Barang')
 
 @section('content')
     <section class="mt-8 space-y-6">
