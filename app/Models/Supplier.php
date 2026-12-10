@@ -20,6 +20,7 @@ class Supplier extends Model
         'email',
         'telepon',
         'alamat',
+        'deskripsi',
         'status',
     ];
 

@@ -37,5 +37,24 @@
                 <p class="mt-2 text-lg font-bold text-stone-900">{{ $supplier->created_at?->translatedFormat('d M Y') ?? '-' }}</p>
             </div>
         </div>
+        @php($supplierProfile = $supplier->supplierProfile)
+        <div class="mt-4 grid gap-4 md:grid-cols-2">
+            <div class="rounded-2xl bg-stone-50 p-4">
+                <p class="text-sm text-stone-500">Kontak Person</p>
+                <p class="mt-2 font-semibold text-stone-900">{{ $supplierProfile?->kontak_person ?: '-' }}</p>
+            </div>
+            <div class="rounded-2xl bg-stone-50 p-4">
+                <p class="text-sm text-stone-500">Nomor Telepon</p>
+                <p class="mt-2 font-semibold text-stone-900">{{ $supplierProfile?->telepon ?: '-' }}</p>
+            </div>
+            <div class="rounded-2xl bg-stone-50 p-4 md:col-span-2">
+                <p class="text-sm text-stone-500">Alamat</p>
+                <p class="mt-2 whitespace-pre-line text-stone-900">{{ $supplierProfile?->alamat ?: '-' }}</p>
+            </div>
+            <div class="rounded-2xl bg-stone-50 p-4 md:col-span-2">
+                <p class="text-sm text-stone-500">Deskripsi / Detail Supplier</p>
+                <p class="mt-2 whitespace-pre-line text-stone-900">{{ $supplierProfile?->deskripsi ?: '-' }}</p>
+            </div>
+        </div>
     </div>
 @endsection

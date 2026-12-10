@@ -2,7 +2,7 @@
 
 @section('title', 'Laporan Stok')
 @section('page_kicker', 'Kepala Gudang')
-@section('page_title', 'Laporan Stok Masuk & Keluar')
+@section('page_title', 'Laporan Stok Masuk Dan Keluar')
 
 @section('content')
     <section class="mt-8 space-y-6">

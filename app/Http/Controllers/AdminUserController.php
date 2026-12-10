@@ -89,6 +89,10 @@ class AdminUserController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email,'.$user->id],
             'password' => ['nullable', 'string', 'min:8', 'confirmed'],
+            'kontak_person' => ['nullable', 'string', 'max:150'],
+            'telepon' => ['nullable', 'string', 'max:20'],
+            'alamat' => ['nullable', 'string', 'max:2000'],
+            'deskripsi' => ['nullable', 'string', 'max:5000'],
         ]);
 
         $user->fill([
@@ -160,6 +164,10 @@ class AdminUserController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
+            'kontak_person' => ['nullable', 'string', 'max:150'],
+            'telepon' => ['nullable', 'string', 'max:20'],
+            'alamat' => ['nullable', 'string', 'max:2000'],
+            'deskripsi' => ['nullable', 'string', 'max:5000'],
         ]);
 
         DB::transaction(function () use ($validated): void {
@@ -173,6 +181,10 @@ class AdminUserController extends Controller
             $user->supplierProfile()->create([
                 'nama' => $user->name,
                 'email' => $user->email,
+                'kontak_person' => $validated['kontak_person'] ?? null,
+                'telepon' => $validated['telepon'] ?? null,
+                'alamat' => $validated['alamat'] ?? null,
+                'deskripsi' => $validated['deskripsi'] ?? null,
             ]);
         });
 
@@ -203,7 +215,14 @@ class AdminUserController extends Controller
             $user->save();
             $user->supplierProfile()->updateOrCreate(
                 ['user_id' => $user->id],
-                ['nama' => $user->name, 'email' => $user->email],
+                [
+                    'nama' => $user->name,
+                    'email' => $user->email,
+                    'kontak_person' => $validated['kontak_person'] ?? null,
+                    'telepon' => $validated['telepon'] ?? null,
+                    'alamat' => $validated['alamat'] ?? null,
+                    'deskripsi' => $validated['deskripsi'] ?? null,
+                ],
             );
         });
 
@@ -217,6 +236,85 @@ class AdminUserController extends Controller
         $user->delete();
 
         return redirect()->route('admin.supplier')->with('success', 'Supplier berhasil dihapus.');
+    }
+
+    // ==================== MASTER KASIR ====================
+
+    public function cashierIndex(): View
+    {
+        return view('admin.kasir.index', [
+            'cashiers' => $this->usersByRole('kasir'),
+            'stats' => $this->statsForRole('kasir'),
+        ]);
+    }
+
+    public function cashierCreate(): View
+    {
+        return view('admin.kasir.create', ['cashier' => new User]);
+    }
+
+    public function cashierShow(User $user): View
+    {
+        abort_unless($user->role === 'kasir', 404);
+
+        return view('admin.kasir.show', ['cashier' => $user]);
+    }
+
+    public function cashierEdit(User $user): View
+    {
+        abort_unless($user->role === 'kasir', 404);
+
+        return view('admin.kasir.edit', ['cashier' => $user]);
+    }
+
+    public function storeCashier(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ]);
+
+        User::query()->create([
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+            'password' => Hash::make($validated['password']),
+            'role' => 'kasir',
+        ]);
+
+        return redirect()->route('admin.kasir')->with('success', 'Kasir berhasil ditambahkan.');
+    }
+
+    public function updateCashier(Request $request, User $user): RedirectResponse
+    {
+        abort_unless($user->role === 'kasir', 404);
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255', 'unique:users,email,'.$user->id],
+            'password' => ['nullable', 'string', 'min:8', 'confirmed'],
+        ]);
+
+        $user->fill([
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+        ]);
+
+        if (! empty($validated['password'])) {
+            $user->password = Hash::make($validated['password']);
+        }
+
+        $user->save();
+
+        return redirect()->route('admin.kasir')->with('success', 'Data kasir berhasil diperbarui.');
+    }
+
+    public function destroyCashier(User $user): RedirectResponse
+    {
+        abort_unless($user->role === 'kasir', 404);
+        $user->delete();
+
+        return redirect()->route('admin.kasir')->with('success', 'Kasir berhasil dihapus.');
     }
 
     // ==================== FUNGSI BANTUAN ====================

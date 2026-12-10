@@ -5,42 +5,51 @@
 @section('page_title', 'Kelola Stok')
 
 @section('content')
-    @php
-        $stockItems = [
-            ['name' => 'Kursi Kayu Minimalis', 'sku' => 'FK-1002', 'stock' => 32, 'reserved' => 6, 'status' => 'Aman'],
-            ['name' => 'Lampu LED 12W', 'sku' => 'EL-2207', 'stock' => 18, 'reserved' => 4, 'status' => 'Hampir habis'],
-            ['name' => 'Sprei Queen Set', 'sku' => 'TX-3321', 'stock' => 9, 'reserved' => 2, 'status' => 'Hampir habis'],
-            ['name' => 'Lemari 3 Pintu', 'sku' => 'FK-4011', 'stock' => 14, 'reserved' => 3, 'status' => 'Aman'],
-        ];
-    @endphp
-
     <div class="space-y-6">
         <div class="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
             <div class="rounded-3xl border border-stone-200 bg-white p-5 shadow-sm">
-                <p class="text-sm text-stone-500">Total Item</p>
-                <p class="mt-3 text-3xl font-black text-stone-900">328</p>
+                <p class="text-sm text-stone-500">Total Produk</p>
+                <p class="mt-3 text-3xl font-black text-stone-900">{{ number_format($totalProduk, 0, ',', '.') }}</p>
             </div>
             <div class="rounded-3xl border border-stone-200 bg-white p-5 shadow-sm">
                 <p class="text-sm text-stone-500">Stok Aman</p>
-                <p class="mt-3 text-3xl font-black text-stone-900">294</p>
+                <p class="mt-3 text-3xl font-black text-stone-900">{{ number_format($stokAman, 0, ',', '.') }}</p>
             </div>
             <div class="rounded-3xl border border-stone-200 bg-white p-5 shadow-sm">
                 <p class="text-sm text-stone-500">Hampir Habis</p>
-                <p class="mt-3 text-3xl font-black text-stone-900">22</p>
+                <p class="mt-3 text-3xl font-black text-stone-900">{{ number_format($stokMenipis, 0, ',', '.') }}</p>
             </div>
             <div class="rounded-3xl border border-stone-200 bg-white p-5 shadow-sm">
                 <p class="text-sm text-stone-500">Barang Keluar</p>
-                <p class="mt-3 text-3xl font-black text-stone-900">146</p>
+                <p class="mt-3 text-3xl font-black text-stone-900">{{ number_format($barangKeluar, 0, ',', '.') }}</p>
             </div>
         </div>
 
         <div class="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm">
             <div class="mb-5 flex items-center justify-between">
                 <h3 class="text-xl font-bold text-stone-900">Status Stok</h3>
-                <button type="button" class="rounded-xl border border-stone-200 px-3 py-1.5 text-sm font-medium text-stone-700 hover:bg-stone-50">
+                <a href="{{ route('admin.stok') }}" class="rounded-xl border border-stone-200 px-3 py-1.5 text-sm font-medium text-stone-700 hover:bg-stone-50">
                     Refresh
-                </button>
+                </a>
             </div>
+
+            <form action="{{ route('admin.stok') }}" method="GET" class="mb-5 grid gap-3 sm:grid-cols-[minmax(0,1fr)_14rem_auto_auto]">
+                <input type="text" name="search" value="{{ request('search') }}"
+                    placeholder="Cari nama produk atau SKU..."
+                    class="w-full rounded-xl border border-stone-200 bg-stone-50 px-4 py-3 text-sm text-stone-800 outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-100">
+
+                <select name="stock_status" class="rounded-xl border border-stone-200 bg-stone-50 px-4 py-3 text-sm text-stone-800">
+                    <option value="">Semua kondisi stok</option>
+                    <option value="aman" @selected(request('stock_status') === 'aman')>Aman</option>
+                    <option value="menipis" @selected(request('stock_status') === 'menipis')>Hampir habis</option>
+                    <option value="habis" @selected(request('stock_status') === 'habis')>Habis</option>
+                </select>
+
+                <button type="submit" class="rounded-xl bg-stone-900 px-5 py-3 text-sm font-semibold text-white hover:bg-stone-700">Cari</button>
+                @if (request()->filled('search') || request()->filled('stock_status'))
+                    <a href="{{ route('admin.stok') }}" class="inline-flex items-center justify-center rounded-xl border border-stone-200 px-5 py-3 text-sm font-semibold text-stone-600 hover:bg-stone-100">Reset</a>
+                @endif
+            </form>
 
             <div class="overflow-x-auto">
                 <table class="min-w-full text-left text-sm text-stone-600">
@@ -49,30 +58,40 @@
                             <th class="pb-3 font-semibold">Produk</th>
                             <th class="pb-3 font-semibold">SKU</th>
                             <th class="pb-3 font-semibold">Stok</th>
-                            <th class="pb-3 font-semibold">Reserve</th>
+                            <th class="pb-3 font-semibold">Stok Minimum</th>
                             <th class="pb-3 font-semibold">Status</th>
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach ($stockItems as $item)
+                        @forelse ($products as $product)
+                            @php
+                                $stock = (int) $product->stok;
+                                $minimumStock = (int) $product->stok_minimum;
+                                $status = $stock <= 0 ? 'Habis' : ($stock <= $minimumStock ? 'Hampir habis' : 'Aman');
+                                $statusClass = match ($status) {
+                                    'Habis' => 'bg-red-100 text-red-700',
+                                    'Hampir habis' => 'bg-amber-100 text-amber-700',
+                                    default => 'bg-emerald-100 text-emerald-700',
+                                };
+                            @endphp
                             <tr class="border-b border-stone-100 last:border-0">
-                                <td class="py-3 pr-4 font-semibold text-stone-900">{{ $item['name'] }}</td>
-                                <td class="py-3 pr-4">{{ $item['sku'] }}</td>
-                                <td class="py-3 pr-4">{{ $item['stock'] }}</td>
-                                <td class="py-3 pr-4">{{ $item['reserved'] }}</td>
+                                <td class="py-3 pr-4 font-semibold text-stone-900">{{ $product->nama }}</td>
+                                <td class="py-3 pr-4">{{ $product->sku ?: '-' }}</td>
+                                <td class="py-3 pr-4">{{ number_format($stock, 0, ',', '.') }} {{ $product->satuan ?: 'pcs' }}</td>
+                                <td class="py-3 pr-4">{{ number_format($minimumStock, 0, ',', '.') }} {{ $product->satuan ?: 'pcs' }}</td>
                                 <td class="py-3 pr-4">
-                                    <span class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold
-                                        @if ($item['status'] === 'Hampir habis') bg-amber-100 text-amber-700
-                                        @else bg-emerald-100 text-emerald-700
-                                        @endif">
-                                        {{ $item['status'] }}
-                                    </span>
+                                    <span class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold {{ $statusClass }}">{{ $status }}</span>
                                 </td>
                             </tr>
-                        @endforeach
+                        @empty
+                            <tr>
+                                <td colspan="5" class="py-8 text-center text-stone-500">Belum ada data stok produk.</td>
+                            </tr>
+                        @endforelse
                     </tbody>
                 </table>
             </div>
+            <div class="mt-5">{{ $products->links() }}</div>
         </div>
     </div>
 @endsection

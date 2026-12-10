@@ -2,6 +2,8 @@
 <?php
 
 use App\Http\Controllers\AdminCatalogController;
+use App\Http\Controllers\AdminReportController;
+use App\Http\Controllers\AdminTransactionController;
 use App\Http\Controllers\AdminUserController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CashierSalesController;
@@ -82,9 +84,16 @@ Route::middleware(['auth', 'role:admin'])->group(function () {
     Route::put('/admin/supplier/{user}', [AdminUserController::class, 'updateSupplier'])->name('admin.supplier.update');
     Route::delete('/admin/supplier/{user}', [AdminUserController::class, 'destroySupplier'])->name('admin.supplier.destroy');
 
-    Route::get('/admin/transaksi', function () {
-        return view('admin.transaksi.index');
-    })->name('admin.transaksi');
+    Route::get('/admin/kasir', [AdminUserController::class, 'cashierIndex'])->name('admin.kasir');
+    Route::get('/admin/kasir/create', [AdminUserController::class, 'cashierCreate'])->name('admin.kasir.create');
+    Route::get('/admin/kasir/{user}', [AdminUserController::class, 'cashierShow'])->name('admin.kasir.show');
+    Route::get('/admin/kasir/{user}/edit', [AdminUserController::class, 'cashierEdit'])->name('admin.kasir.edit');
+    Route::post('/admin/kasir', [AdminUserController::class, 'storeCashier'])->name('admin.kasir.store');
+    Route::put('/admin/kasir/{user}', [AdminUserController::class, 'updateCashier'])->name('admin.kasir.update');
+    Route::delete('/admin/kasir/{user}', [AdminUserController::class, 'destroyCashier'])->name('admin.kasir.destroy');
+
+    Route::get('/admin/transaksi', [AdminTransactionController::class, 'index'])->name('admin.transaksi');
+    Route::get('/admin/transaksi/{salesTransaction}', [AdminTransactionController::class, 'show'])->name('admin.transaksi.show');
 
     Route::get('/admin/pembelian', [PurchaseOrderController::class, 'index'])->name('admin.pembelian');
     Route::get('/admin/pembelian/create', [PurchaseOrderController::class, 'create'])->name('admin.pembelian.create');
@@ -93,13 +102,10 @@ Route::middleware(['auth', 'role:admin'])->group(function () {
     Route::post('/admin/pembelian/{purchaseOrder}/checkout', [PurchaseOrderController::class, 'checkout'])->name('admin.pembelian.checkout');
     Route::post('/admin/pembelian/{purchaseOrder}/bayar-qris', [PurchaseOrderController::class, 'payWithQris'])->name('admin.pembelian.qris.pay');
 
-    Route::get('/admin/stok', function () {
-        return view('admin.stok.index');
-    })->name('admin.stok');
+    Route::get('/admin/stok', [AdminCatalogController::class, 'stock'])->name('admin.stok');
 
-    Route::get('/admin/laporan', function () {
-        return view('admin.laporan.index');
-    })->name('admin.laporan');
+    Route::get('/admin/laporan', [AdminReportController::class, 'index'])->name('admin.laporan');
+    Route::get('/admin/laporan/cetak', [AdminReportController::class, 'print'])->name('admin.laporan.print');
 });
 
 // ===============================
