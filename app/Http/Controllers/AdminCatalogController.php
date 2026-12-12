@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\PergerakanStok;
 use App\Models\Product;
 use App\Models\ProductCategory;
 use Illuminate\Database\Eloquent\Builder;
@@ -102,6 +103,51 @@ class AdminCatalogController extends Controller
             'totalStok',
             'stokHabis',
             'stokMenipis'
+        ));
+    }
+
+    public function stock(Request $request): View
+    {
+        $filters = $request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+            'stock_status' => ['nullable', Rule::in(['habis', 'menipis', 'aman'])],
+        ]);
+
+        $totalProduk = Product::count();
+        $totalStok = (int) Product::sum('stok');
+        $stokAman = Product::where('stok', '>', 0)
+            ->whereColumn('stok', '>', 'stok_minimum')
+            ->count();
+        $stokMenipis = Product::where('stok', '>', 0)
+            ->whereColumn('stok', '<=', 'stok_minimum')
+            ->count();
+        $barangKeluar = (int) PergerakanStok::where('jenis', 'keluar')->sum('jumlah');
+
+        $query = $this->catalogQuery();
+
+        if (($filters['stock_status'] ?? null) === 'habis') {
+            $query->where('stok', '<=', 0);
+        } elseif (($filters['stock_status'] ?? null) === 'menipis') {
+            $query->where('stok', '>', 0)
+                ->whereColumn('stok', '<=', 'stok_minimum');
+        } elseif (($filters['stock_status'] ?? null) === 'aman') {
+            $query->where('stok', '>', 0)
+                ->whereColumn('stok', '>', 'stok_minimum');
+        }
+
+        $products = $query
+            ->with('categoryRecord')
+            ->orderBy('nama')
+            ->paginate(15)
+            ->withQueryString();
+
+        return view('admin.stok.index', compact(
+            'products',
+            'totalProduk',
+            'totalStok',
+            'stokAman',
+            'stokMenipis',
+            'barangKeluar'
         ));
     }
 
@@ -269,6 +315,7 @@ class AdminCatalogController extends Controller
 
         return $query->where(function (Builder $query) use ($pattern): void {
             $query->whereRaw('LOWER(nama) LIKE ?', [$pattern])
+                ->orWhereRaw('LOWER(sku) LIKE ?', [$pattern])
                 ->orWhereHas('categoryRecord', fn (Builder $categoryQuery) => $categoryQuery
                     ->whereRaw('LOWER(nama) LIKE ?', [$pattern]))
                 ->orWhereRaw('LOWER(status) LIKE ?', [$pattern]);

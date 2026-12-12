@@ -58,8 +58,25 @@ class CashierSalesTest extends TestCase
             ->assertOk()
             ->assertSee($transaction->kode_transaksi)
             ->assertSee('Piring Keramik')
+            ->assertSee('POS-001')
+            ->assertSee('Rp 2.531,75')
+            ->assertSee('Rp 2.600,00')
+            ->assertSee('Rp 68,25')
             ->assertSee('Cetak struk')
-            ->assertSee('Kembali ke Penjualan POS');
+            ->assertDontSee('Gelas Kaca Set 6');
+    }
+
+    public function test_cashier_can_search_products_by_code_or_name_on_pos_form(): void
+    {
+        $cashier = User::factory()->create(['role' => 'kasir']);
+        $product = $this->createProduct('POS-007', 'Piring Motif Bunga', '7500', 4);
+
+        $this->actingAs($cashier)
+            ->get(route('kasir.pos.create'))
+            ->assertSee('data-product-search', false)
+            ->assertSee('list="product-search-options"', false)
+            ->assertSee('value="'.$product->sku.'"', false)
+            ->assertSee('value="'.$product->nama.'"', false);
     }
 
     public function test_cashier_can_record_member_customer_and_non_cash_payment(): void
@@ -93,6 +110,12 @@ class CashierSalesTest extends TestCase
         $this->assertSame('Rina Member', $transaction->nama_pelanggan);
         $this->assertSame('0.00', $transaction->uang_kembalian);
         $this->assertSame(2, (int) $product->fresh()->stok);
+
+        $this->actingAs($cashier)
+            ->get(route('kasir.transaksi.show', $transaction))
+            ->assertSee('QRIS (Simulasi)')
+            ->assertSee('Rp 30.000,00')
+            ->assertSee('Teko Kaca');
     }
 
     public function test_cashier_can_sell_a_promo_product(): void

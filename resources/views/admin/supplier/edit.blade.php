@@ -27,6 +27,28 @@
                 <input type="email" name="email" value="{{ old('email', $supplier->email) }}" class="w-full rounded-xl border border-stone-200 bg-stone-50 px-3 py-2.5 text-sm focus:border-amber-500 focus:outline-none" required>
             </div>
 
+            @php($supplierProfile = $supplier->supplierProfile)
+            <div class="grid gap-4 sm:grid-cols-2">
+                <div>
+                    <label class="mb-1 block text-sm font-medium text-stone-700">Kontak Person</label>
+                    <input type="text" name="kontak_person" value="{{ old('kontak_person', $supplierProfile?->kontak_person) }}" class="w-full rounded-xl border border-stone-200 bg-stone-50 px-3 py-2.5 text-sm focus:border-amber-500 focus:outline-none" placeholder="Nama penanggung jawab">
+                </div>
+                <div>
+                    <label class="mb-1 block text-sm font-medium text-stone-700">Nomor Telepon</label>
+                    <input type="text" name="telepon" value="{{ old('telepon', $supplierProfile?->telepon) }}" class="w-full rounded-xl border border-stone-200 bg-stone-50 px-3 py-2.5 text-sm focus:border-amber-500 focus:outline-none" placeholder="08xxxxxxxxxx">
+                </div>
+            </div>
+
+            <div>
+                <label class="mb-1 block text-sm font-medium text-stone-700">Alamat Supplier</label>
+                <textarea name="alamat" rows="3" class="w-full rounded-xl border border-stone-200 bg-stone-50 px-3 py-2.5 text-sm focus:border-amber-500 focus:outline-none">{{ old('alamat', $supplierProfile?->alamat) }}</textarea>
+            </div>
+
+            <div>
+                <label class="mb-1 block text-sm font-medium text-stone-700">Deskripsi / Detail Supplier</label>
+                <textarea name="deskripsi" rows="4" class="w-full rounded-xl border border-stone-200 bg-stone-50 px-3 py-2.5 text-sm focus:border-amber-500 focus:outline-none" placeholder="Jenis barang atau jasa yang disediakan">{{ old('deskripsi', $supplierProfile?->deskripsi) }}</textarea>
+            </div>
+
             <div>
                 <label class="mb-1 block text-sm font-medium text-stone-700">Password Baru</label>
                 <input type="password" name="password" class="w-full rounded-xl border border-stone-200 bg-stone-50 px-3 py-2.5 text-sm focus:border-amber-500 focus:outline-none">

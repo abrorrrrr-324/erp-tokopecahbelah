@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\PergerakanStok;
 use App\Models\Product;
 use App\Models\ProductCategory;
+use App\Models\SalesTransaction;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -166,6 +167,203 @@ class AdminCatalogTest extends TestCase
             ->assertSessionHas('error', 'Produk yang sudah memiliki riwayat transaksi atau stok tidak dapat dihapus.');
 
         $this->assertDatabaseHas('produk', ['id' => $product->id]);
+    }
+
+    public function test_admin_stock_page_uses_product_and_inventory_data(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $safeProduct = Product::create([
+            'sku' => 'STK-SAFE-001',
+            'name' => 'Meja Aman',
+            'stock' => 20,
+            'minimum_stock' => 5,
+            'price' => 500000,
+            'status' => 'aktif',
+            'created_by' => $admin->id,
+        ]);
+
+        Product::create([
+            'sku' => 'STK-LOW-001',
+            'name' => 'Lampu Menipis',
+            'stock' => 3,
+            'minimum_stock' => 5,
+            'price' => 100000,
+            'status' => 'aktif',
+            'created_by' => $admin->id,
+        ]);
+
+        PergerakanStok::query()->create([
+            'produk_id' => $safeProduct->id,
+            'jenis' => 'keluar',
+            'jumlah' => 7,
+            'user_id' => $admin->id,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.stok'))
+            ->assertOk()
+            ->assertSee('Meja Aman')
+            ->assertSee('Lampu Menipis')
+            ->assertSee('STK-SAFE-001')
+            ->assertSee('Aman')
+            ->assertSee('Hampir habis')
+            ->assertSee('7');
+
+        $this->actingAs($admin)
+            ->get(route('admin.stok', ['search' => 'STK-LOW-001']))
+            ->assertOk()
+            ->assertSee('Lampu Menipis')
+            ->assertDontSee('Meja Aman');
+    }
+
+    public function test_admin_can_view_and_print_monthly_and_yearly_sales_reports(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        SalesTransaction::query()->create([
+            'user_id' => $admin->id,
+            'kode_transaksi' => 'TRX-REPORT-001',
+            'tanggal_pesanan' => '2026-12-05 10:00:00',
+            'nama_pelanggan' => 'Pelanggan Bulanan',
+            'total' => 250000,
+            'status' => 'selesai',
+            'metode_pembayaran' => 'tunai',
+        ]);
+        SalesTransaction::query()->create([
+            'user_id' => $admin->id,
+            'kode_transaksi' => 'TRX-REPORT-002',
+            'tanggal_pesanan' => '2026-03-05 10:00:00',
+            'nama_pelanggan' => 'Pelanggan Tahunan',
+            'total' => 750000,
+            'status' => 'selesai',
+            'metode_pembayaran' => 'qris',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.laporan', ['period' => 'month', 'month' => '2026-12']))
+            ->assertOk()
+            ->assertSee('Desember 2026')
+            ->assertSee('TRX-REPORT-001')
+            ->assertDontSee('TRX-REPORT-002');
+
+        $this->actingAs($admin)
+            ->get(route('admin.laporan', ['period' => 'year', 'year' => '2026']))
+            ->assertOk()
+            ->assertSee('Tahun 2026')
+            ->assertSee('TRX-REPORT-001')
+            ->assertSee('TRX-REPORT-002');
+
+        $this->actingAs($admin)
+            ->get(route('admin.laporan.print', ['period' => 'month', 'month' => '2026-12']))
+            ->assertOk()
+            ->assertSee('Cetak / Simpan PDF')
+            ->assertSee('TRX-REPORT-001');
+    }
+
+    public function test_admin_sales_transactions_match_cashier_sales_data(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $cashier = User::factory()->create(['role' => 'kasir', 'name' => 'Kasir Test']);
+
+        $transaction = SalesTransaction::query()->create([
+            'user_id' => $cashier->id,
+            'kode_transaksi' => 'TRX-ADMIN-CASHIER-001',
+            'tanggal_pesanan' => now()->startOfDay(),
+            'nama_pelanggan' => 'Pembeli Admin',
+            'total' => 175000,
+            'status' => 'selesai',
+            'metode_pembayaran' => 'tunai',
+            'jumlah_bayar' => 200000,
+            'uang_kembalian' => 25000,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.transaksi'))
+            ->assertOk()
+            ->assertSee('TRX-ADMIN-CASHIER-001')
+            ->assertSee('Pembeli Admin')
+            ->assertSee('Kasir Test');
+
+        $this->actingAs($admin)
+            ->get(route('admin.transaksi', ['search' => 'Pembeli Admin']))
+            ->assertOk()
+            ->assertSee('TRX-ADMIN-CASHIER-001');
+
+        $this->actingAs($admin)
+            ->get(route('admin.transaksi.show', $transaction))
+            ->assertOk()
+            ->assertSee('TRX-ADMIN-CASHIER-001')
+            ->assertSee('Cetak struk');
+    }
+
+    public function test_admin_can_manage_cashiers_and_supplier_details(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $this->actingAs($admin)
+            ->post(route('admin.kasir.store'), [
+                'name' => 'Kasir Baru',
+                'email' => 'kasir.baru@toko.test',
+                'password' => 'password123',
+                'password_confirmation' => 'password123',
+            ])
+            ->assertRedirect(route('admin.kasir'))
+            ->assertSessionHas('success', 'Kasir berhasil ditambahkan.');
+
+        $cashier = User::query()->where('email', 'kasir.baru@toko.test')->firstOrFail();
+        $this->assertSame('kasir', $cashier->role);
+
+        $this->actingAs($admin)
+            ->get(route('admin.kasir.show', $cashier))
+            ->assertOk()
+            ->assertSee('Kasir Baru');
+
+        $this->actingAs($admin)
+            ->put(route('admin.kasir.update', $cashier), [
+                'name' => 'Kasir Diperbarui',
+                'email' => 'kasir.baru@toko.test',
+            ])
+            ->assertRedirect(route('admin.kasir'))
+            ->assertSessionHas('success', 'Data kasir berhasil diperbarui.');
+
+        $this->assertSame('Kasir Diperbarui', $cashier->fresh()->name);
+
+        $this->actingAs($admin)
+            ->post(route('admin.supplier.store'), [
+                'name' => 'Supplier Lengkap',
+                'email' => 'supplier.lengkap@toko.test',
+                'password' => 'password123',
+                'password_confirmation' => 'password123',
+                'kontak_person' => 'Budi',
+                'telepon' => '081234567890',
+                'alamat' => 'Jl. Industri No. 10',
+                'deskripsi' => 'Menyediakan furnitur dan peralatan dapur',
+            ])
+            ->assertRedirect(route('admin.supplier'))
+            ->assertSessionHas('success', 'Supplier berhasil ditambahkan.');
+
+        $supplier = User::query()->where('email', 'supplier.lengkap@toko.test')->firstOrFail();
+        $this->assertDatabaseHas('supplier', [
+            'user_id' => $supplier->id,
+            'kontak_person' => 'Budi',
+            'telepon' => '081234567890',
+            'alamat' => 'Jl. Industri No. 10',
+            'deskripsi' => 'Menyediakan furnitur dan peralatan dapur',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.supplier.show', $supplier))
+            ->assertOk()
+            ->assertSee('Menyediakan furnitur dan peralatan dapur')
+            ->assertSee('Jl. Industri No. 10');
+
+        $this->actingAs($admin)
+            ->delete(route('admin.kasir.destroy', $cashier))
+            ->assertRedirect(route('admin.kasir'))
+            ->assertSessionHas('success', 'Kasir berhasil dihapus.');
+
+        $this->assertModelMissing($cashier);
     }
 
     public function test_gudang_and_customer_can_view_catalog_pages(): void
