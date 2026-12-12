@@ -1,3 +1,4 @@
+
 <?php
 
 use Illuminate\Database\Migrations\Migration;
@@ -23,17 +24,50 @@ return new class extends Migration
         });
 
         if (Schema::hasTable('products')) {
+
+            // Produk lama yang sebenarnya sudah tersedia di tabel produk.
+            // SKU produk lama => SKU produk yang dipertahankan.
+            $duplicateProducts = [
+                'PRD-002' => 'SUP-GLS-001',
+                'PRD-006' => 'SUP-EMB-003',
+                'PRD-009' => 'SUP-PRT-002',
+                'PRD-013' => 'SUP-SPN-004',
+                'PRD-005' => 'SUP-SAP-005',
+            ];
+
             foreach (DB::table('products')->orderBy('id')->get() as $legacyProduct) {
-                $name = trim((string) $legacyProduct->name);
-                $categoryName = trim((string) $legacyProduct->category);
+
                 $sku = trim((string) ($legacyProduct->sku ?? ''));
 
+                // Lewati produk lama yang sudah ada di tabel produk.
+                if (isset($duplicateProducts[$sku])) {
+
+                    $existingProduct = DB::table('produk')
+                        ->where('sku', $duplicateProducts[$sku])
+                        ->first();
+
+                    if (! $existingProduct) {
+                        throw new RuntimeException(
+                            "Produk pengganti untuk SKU lama {$sku} tidak ditemukan."
+                        );
+                    }
+
+                    continue;
+                }
+
+                $name = trim((string) $legacyProduct->name);
+                $categoryName = trim((string) $legacyProduct->category);
+
                 if ($name === '' || mb_strlen($name) > 150) {
-                    throw new RuntimeException("Produk lama {$legacyProduct->id} memiliki nama yang tidak valid.");
+                    throw new RuntimeException(
+                        "Produk lama {$legacyProduct->id} memiliki nama yang tidak valid."
+                    );
                 }
 
                 if ($categoryName === '' || mb_strlen($categoryName) > 100) {
-                    throw new RuntimeException("Produk lama {$legacyProduct->id} memiliki kategori yang tidak valid.");
+                    throw new RuntimeException(
+                        "Produk lama {$legacyProduct->id} memiliki kategori yang tidak valid."
+                    );
                 }
 
                 if ($sku === '') {
@@ -41,11 +75,17 @@ return new class extends Migration
                 }
 
                 if (mb_strlen($sku) > 50) {
-                    throw new RuntimeException("Produk lama {$legacyProduct->id} memiliki SKU yang terlalu panjang.");
+                    throw new RuntimeException(
+                        "Produk lama {$legacyProduct->id} memiliki SKU yang terlalu panjang."
+                    );
                 }
 
                 $categoryId = $this->categoryId($categoryName);
-                $legacyStatus = mb_strtolower(trim((string) $legacyProduct->status));
+
+                $legacyStatus = mb_strtolower(
+                    trim((string) $legacyProduct->status)
+                );
+
                 $status = match ($legacyStatus) {
                     'promo' => 'promo',
                     'nonaktif', 'tidak aktif' => 'nonaktif',
@@ -71,6 +111,7 @@ return new class extends Migration
                 ]);
             }
 
+            // Hapus tabel lama setelah proses pemindahan selesai.
             Schema::drop('products');
         }
     }
@@ -90,15 +131,26 @@ return new class extends Migration
                 $table->integer('stock')->default(0);
                 $table->integer('minimum_stock')->default(0);
                 $table->string('status')->default('Aktif');
-                $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
+                $table->foreignId('created_by')
+                    ->nullable()
+                    ->constrained('users')
+                    ->nullOnDelete();
                 $table->string('photo')->nullable();
                 $table->timestamps();
             });
         }
 
-        foreach (DB::table('produk')->whereNull('supplier_id')->orderBy('id')->get() as $product) {
+        // Kembalikan produk hasil impor yang tidak memiliki supplier.
+        foreach (
+            DB::table('produk')
+                ->whereNull('supplier_id')
+                ->orderBy('id')
+                ->get() as $product
+        ) {
             $categoryName = $product->category_id
-                ? DB::table('kategori_produk')->where('id', $product->category_id)->value('nama')
+                ? DB::table('kategori_produk')
+                    ->where('id', $product->category_id)
+                    ->value('nama')
                 : 'Umum';
 
             DB::table('products')->insert([
